@@ -2,12 +2,16 @@
 set -e
 
 APP_NAME="ClipboardHistory"
-BUILD_DIR=".build/release"
-APP_DIR="$APP_NAME.app/Contents"
+# Build arguments (change these if you want universal binary: --arch arm64 --arch x86_64)
+BUILD_ARGS="-c release --arch arm64"
 
 # Build the Swift package
 echo "Building the Swift package..."
-swift build -c release
+swift build $BUILD_ARGS
+
+# Dynamically get the output directory
+BUILD_DIR=$(swift build $BUILD_ARGS --show-bin-path)
+APP_DIR="$APP_NAME.app/Contents"
 
 # Create the app bundle structure
 echo "Creating app bundle structure..."
@@ -58,3 +62,19 @@ EOF
 
 echo "App bundle created at $APP_NAME.app"
 codesign --force --deep --sign - "$APP_NAME.app"
+
+# Create ZIP archive
+echo "Creating ZIP archive..."
+ditto -c -k --sequesterRsrc --keepParent "$APP_NAME.app" "$APP_NAME.zip"
+echo "ZIP archive created at $APP_NAME.zip"
+
+# Create DMG image (Installable)
+echo "Creating DMG image..."
+TMP_DMG_DIR="dmg_temp"
+mkdir -p "$TMP_DMG_DIR"
+cp -R "$APP_NAME.app" "$TMP_DMG_DIR/"
+ln -s /Applications "$TMP_DMG_DIR/Applications"
+hdiutil create -volname "$APP_NAME" -srcfolder "$TMP_DMG_DIR" -ov -format UDZO "$APP_NAME.dmg"
+rm -rf "$TMP_DMG_DIR"
+echo "DMG image created at $APP_NAME.dmg"
+echo "Build process finished successfully!"

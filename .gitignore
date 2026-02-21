@@ -1,0 +1,38 @@
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Build and Executables
+.build/
+*.app/
+*.zip
+*.dmg
+dmg_temp/
+*.o
+*.a
+*.dylib
+*.dSYM/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+
+# Swift Package Manager
+/.swiftpm/
+/.build/
+# Package.resolved should typically be committed for executable projects
+# to ensure reproducible builds, but uncomment below if you want to ignore it:
+# Package.resolved
+
+# Xcode (in case you open this SPM project with Xcode later)
+*.xcodeproj/
+*.xcworkspace/
+xcuserdata/
+DerivedData/
+*.moved-aside
+*.xcuserstate
+*.xcclassmodel
+
+# Crashlytics or Other Logs
+*.log
