@@ -7,6 +7,12 @@ struct ContentView: View {
     @State private var hoveredItem: UUID? = nil
     @State private var launchAtLogin: Bool = false
     
+    @State private var itemToPin: ClipboardItem? = nil
+    @State private var showingPinAlert = false
+    @State private var showingLabelAlert = false
+    @State private var customLabel = ""
+    @State private var hideValue = false
+    
     var body: some View {
         VStack(spacing: 0) {
             // Header
@@ -23,6 +29,7 @@ struct ContentView: View {
                     Image(systemName: "trash")
                 }
                 .buttonStyle(PlainButtonStyle())
+                .help("Limpar todos os registros não fixados (Clear unpinned items)")
                 .padding(.trailing)
             }
             .padding(.vertical, 10)
@@ -46,15 +53,23 @@ struct ContentView: View {
             } else {
                 ScrollView {
                     LazyVStack(spacing: 0) {
-                        ForEach(clipboardManager.history) { item in
+                        ForEach(Array(clipboardManager.history.enumerated()), id: \.element.id) { index, item in
+                            let shortcutIndex = index < 10 ? index + 1 : nil
+                            
                             ClipboardItemRow(
                                 item: item,
                                 isHovered: hoveredItem == item.id,
+                                shortcutIndex: shortcutIndex,
                                 onSelect: {
                                     handleSelection(item)
                                 },
                                 onTogglePin: {
-                                    clipboardManager.togglePin(for: item.id)
+                                    if item.isPinned {
+                                        clipboardManager.togglePin(for: item.id)
+                                    } else {
+                                        itemToPin = item
+                                        showingPinAlert = true
+                                    }
                                 }
                             )
                             .onHover { hovering in
@@ -125,6 +140,29 @@ struct ContentView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSPopover.willShowNotification)) { _ in
             launchAtLogin = appDelegate?.isLaunchAtLoginEnabled ?? false
         }
+        .alert("Fixar Item", isPresented: $showingPinAlert, presenting: itemToPin) { item in
+            Button("Sim, esconder valor") {
+                hideValue = true
+                showingLabelAlert = true
+            }
+            Button("Não") {
+                clipboardManager.togglePin(for: item.id)
+            }
+            Button("Cancelar", role: .cancel) { }
+        } message: { item in
+            Text("Deseja esconder o valor deste item com um rótulo personalizado?")
+        }
+        .alert("Rótulo Personalizado", isPresented: $showingLabelAlert, presenting: itemToPin) { item in
+            TextField("Rótulo", text: $customLabel)
+            Button("Salvar") {
+                let finalLabel = customLabel.isEmpty ? "Oculto" : customLabel
+                clipboardManager.togglePin(for: item.id, isHidden: true, customLabel: finalLabel)
+                customLabel = ""
+            }
+            Button("Cancelar", role: .cancel) { customLabel = "" }
+        } message: { item in
+            Text("Digite o rótulo que será exibido no lugar do valor real.")
+        }
     }
     
     private func handleSelection(_ item: ClipboardItem) {
@@ -137,19 +175,45 @@ struct ContentView: View {
 struct ClipboardItemRow: View {
     let item: ClipboardItem
     let isHovered: Bool
+    let shortcutIndex: Int?
     let onSelect: () -> Void
     let onTogglePin: () -> Void
     
     var body: some View {
         Button(action: onSelect) {
             HStack {
-                Text(item.text)
-                    .lineLimit(3)
-                    .font(.system(.body, design: .monospaced))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.vertical, 8)
-                    .padding(.leading, 12)
+                VStack(alignment: .leading, spacing: 4) {
+                    if item.isHidden {
+                        Text(item.customLabel ?? "Oculto")
+                            .lineLimit(3)
+                            .font(.system(.body, design: .monospaced))
+                            .foregroundColor(.secondary)
+                            .italic()
+                    } else if !item.text.isEmpty {
+                        Text(item.text)
+                            .lineLimit(3)
+                            .font(.system(.body, design: .monospaced))
+                    }
+                    
+                    if let imagePath = item.imagePath, let nsImage = NSImage(contentsOfFile: imagePath) {
+                        Image(nsImage: nsImage)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(maxHeight: 100)
+                            .cornerRadius(4)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 8)
+                .padding(.leading, 12)
                 
+                if let index = shortcutIndex {
+                    Text("⌘\(index == 10 ? 0 : index)")
+                        .font(.caption2)
+                        .foregroundColor(.secondary)
+                        .padding(.trailing, 4)
+                }
+
                 if item.isPinned || isHovered {
                     Button(action: onTogglePin) {
                         Image(systemName: item.isPinned ? "pin.fill" : "pin")
@@ -164,6 +228,16 @@ struct ClipboardItemRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PlainButtonStyle())
+        .background(
+            Group {
+                if let index = shortcutIndex {
+                    let keyChar = Character(String(index == 10 ? 0 : index))
+                    Button(action: onSelect) { EmptyView() }
+                    .keyboardShortcut(KeyEquivalent(keyChar), modifiers: .command)
+                    .opacity(0)
+                }
+            }
+        )
         
         Divider()
             .padding(.leading, 12)
